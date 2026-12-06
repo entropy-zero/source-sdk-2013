@@ -9,6 +9,7 @@
 //=============================================================================//
 
 #include "cbase.h"
+#include <typeinfo>
 #include <vgui_controls/Controls.h> 
 #include <vgui/ILocalize.h>
 #include "ammodef.h"
@@ -134,9 +135,9 @@ private:
 	void NetworkStateChanged( CBaseEntity*, int ) {}
 #endif
 
-	int GetClassID( CBaseEntity *p )
+	const std::type_info *GetClassID( CBaseEntity *p )
 	{
-		return GetNetworkClass( p )->m_ClassID;
+		return &typeid( *p );
 	}
 
 	int GetIntPropSize( NetProp *pProp )
@@ -260,7 +261,7 @@ private:
 
 	// NOTE: This is lazy and inefficient.
 	// Simply map highest level class id to unique caches.
-	CUtlVector< int > m_EntMap;
+	CUtlVector< const std::type_info* > m_EntMap;
 	CUtlVector< vardict_t > m_VarDicts;
 
 	varinfo_t* CacheNew( CBaseEntity *pEnt, const char *szProp )
@@ -1538,13 +1539,15 @@ public:
 				return NULL;
 
 			char * const pVar = ((char*)pEnt + pInfo->GetOffset( index ));
+			const int nMaxLen = pInfo->stringsize - index;
 
 			// Is this null terminated?
 			int i = 0;
 			char *c = pVar;
-			while ( *(c++) && i++ < pInfo->stringsize );
+			while ( i < nMaxLen && *(c++) )
+				i++;
 
-			if ( i >= pInfo->stringsize )
+			if ( i >= nMaxLen )
 			{
 				// Not a null terminated string, don't talk to me ever again
 				pInfo->stringsize = 0;
@@ -1587,7 +1590,7 @@ public:
 		{
 			if ( pInfo->stringsize )
 			{
-				V_strncpy( (char*)pEnt + pInfo->GetOffset( index ), value, pInfo->stringsize );
+				V_strncpy( (char*)pEnt + pInfo->GetOffset( index ), value, pInfo->stringsize - index );
 				NetworkStateChanged( pEnt, pInfo->GetOffset( index ) );
 				break;
 			}
@@ -1600,11 +1603,7 @@ public:
 			string_t src = FindPooledString( value );
 			if ( src == NULL_STRING )
 				src = AllocPooledString( value );
-#ifdef GAME_DLL
 			*(string_t*)((char*)pEnt + pInfo->GetOffset( index )) = src;
-#else
-			V_strcpy( (char*)pEnt + pInfo->GetOffset( index ), src );
-#endif
 			NetworkStateChanged( pEnt, pInfo->GetOffset( index ) );
 			break;
 		}
